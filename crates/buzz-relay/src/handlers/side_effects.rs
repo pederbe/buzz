@@ -2055,6 +2055,14 @@ pub(crate) async fn validate_put_user(
         .db
         .get_agent_channel_policies(Scope::Home(tenant.community()), &policy_keys)
         .await?;
+    let bound_agents = if group {
+        state
+            .db
+            .bound_agent_pubkeys(Scope::Home(tenant.community()), &policy_keys)
+            .await?
+    } else {
+        Vec::new()
+    };
 
     // Authorization policy — visibility gate, elevated-grant gate,
     // active-member role-change gate, and last-owner demotion — lives in
@@ -2066,10 +2074,11 @@ pub(crate) async fn validate_put_user(
     let mut checked = Vec::with_capacity(targets.len());
     for target in targets {
         if group {
-            let owner = policies
-                .get(&target.pubkey)
-                .and_then(|(_, owner)| owner.as_deref());
-            if let Some(error) = super::groups::put_error(target.role, owner) {
+            let is_agent = bound_agents.contains(&target.pubkey)
+                || policies
+                    .get(&target.pubkey)
+                    .is_some_and(|(_, owner)| owner.is_some());
+            if let Some(error) = super::groups::put_error(target.role, is_agent) {
                 checked.push((target, Some(error.to_owned())));
                 continue;
             }
@@ -2607,6 +2616,7 @@ pub(crate) async fn persist_edit_metadata(
             event,
             edit,
             &system_messages,
+            &state.relay_keypair,
         )
         .await?;
     if !write.inserted {
@@ -2645,6 +2655,7 @@ pub(crate) async fn persist_edit_metadata(
     if let Err(e) = emit_group_discovery_events(tenant, state, channel_id).await {
         warn!(channel = %channel_id, error = %e, "NIP-29 group discovery emission failed");
     }
+    super::groups::publish_binding_changes(tenant, state, &write.binding_changes).await;
 
     Ok((write.stored, true))
 }
@@ -3041,7 +3052,10 @@ async fn handle_delete_group(
     // concurrent join is either included or refused.
     let deleted = state
         .db
-        .soft_delete_channel_capturing_members(Scope::Channel(tenant.community(), channel_id))
+        .soft_delete_channel_capturing_members(
+            Scope::Channel(tenant.community(), channel_id),
+            &state.relay_keypair,
+        )
         .await
         .map_err(|e| anyhow::anyhow!("soft_delete_channel failed: {e}"))?;
 
@@ -3071,6 +3085,7 @@ async fn handle_delete_group(
     // reads, so a large channel neither holds the OK nor depends on the
     // system message below.
     if let Some(deleted) = deleted {
+        super::groups::publish_binding_changes(tenant, state, &deleted.binding_changes).await;
         let (tenant, state, actor_bytes) = (tenant.clone(), state.clone(), actor_bytes.clone());
         tokio::spawn(async move {
             use futures_util::stream::{self, StreamExt};

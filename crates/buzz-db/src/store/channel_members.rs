@@ -5100,6 +5100,7 @@ mod postgres_tests {
                                 ..Default::default()
                             },
                             &[],
+                            &Keys::generate(),
                         )
                         .await?;
                         assert!(write.inserted, "the kind:9002 event must be stored");
