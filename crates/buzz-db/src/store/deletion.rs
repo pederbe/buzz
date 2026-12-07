@@ -10855,7 +10855,6 @@ DROP FUNCTION protect_community_deletion_manifest_keys();
             action: PurgeAction::Delete,
             table: "events",
             predicate: "community_id = $1".to_owned(),
-            optional: false,
             lock_rows: false,
             checkpoint: "purge:events".to_owned(),
         };
@@ -10968,7 +10967,6 @@ DROP FUNCTION protect_community_deletion_manifest_keys();
             action: PurgeAction::Delete,
             table: "search_backfill",
             predicate: "community_id = $1".to_owned(),
-            optional: false,
             lock_rows: true,
             checkpoint: "purge:search_backfill".to_owned(),
         };
