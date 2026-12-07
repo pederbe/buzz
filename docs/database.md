@@ -191,7 +191,8 @@ and operator CLI before the next starts.
    `PENDING_SCOPED_TABLES`: each table is accepted present or absent, its rows
    are deleted and verified only while it exists, and it is purged ahead of
    `PURGE_SCOPED_TABLES`. Community deletion then works on either side of the
-   drop, in a mixed fleet and after a rollback to this release. The list
+   drop, in a mixed fleet and after a rollback to a release that has this
+   list. The list
    (`RETIRING_SCOPED_TABLES`) exists only between the two releases: the
    code-removal PR adds it and the drop PR removes it.
 2. **Drop migration.** Ship the drop with its schema removal (Rule 4). In the
@@ -204,11 +205,12 @@ and operator CLI before the next starts.
    froze an inventory that lists the table, and `validate_approved_schema`
    (`crates/buzz-deletion/src/lib.rs`) accepts that it is gone, and nothing
    else. Remove the entry once no approval from before the drop can remain.
-   The code-removal release is the required stop. Roll back to the release
-   that ran just before the drop, which must contain the code removal and
-   every earlier migration: an older one may refuse tables that later
-   migrations added. That release does not know the drop migration's
-   version, so run it with auto-migration off once the drop has applied.
+   The required stop and the rollback target are the same release: one that
+   contains the code removal and every migration before the drop. The
+   code-removal release alone is not enough when later migrations added
+   tables its catalog does not accept. That release does not know the drop
+   migration's version, so run it with auto-migration off once the drop has
+   applied.
 
 Migration `0114` dropped `delivery_log` and `subscriptions` this way, after
 #9746 removed their code. It discards any rows in them, including rows the
