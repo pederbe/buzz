@@ -1618,6 +1618,21 @@ mod postgres_tests {
             Vec::<String>::new(),
             "the migrations leave a trigger, function, rule or foreign key"
         );
+        // Migration 0114 dropped the delivery enums, and schema/ declares none.
+        async fn delivery_types(pool: &PgPool) -> Vec<String> {
+            sqlx::query_scalar(
+                "SELECT t.typname::text FROM pg_type t \
+                 JOIN pg_namespace n ON n.oid = t.typnamespace \
+                 WHERE n.nspname = 'public' \
+                   AND t.typname IN ('delivery_method', 'subscription_status', 'pause_reason') \
+                 ORDER BY 1",
+            )
+            .fetch_all(pool)
+            .await
+            .expect("look up delivery enums")
+        }
+        assert_eq!(delivery_types(&desired).await, Vec::<String>::new());
+        assert_eq!(delivery_types(&migrated).await, Vec::<String>::new());
         async fn media_edit_index(pool: &PgPool) -> (String, String, String) {
             sqlx::query_as("SELECT pg_get_indexdef(indexrelid),indoption::text,pg_get_expr(indexprs,indrelid) FROM pg_index WHERE indexrelid='public.idx_events_media_edit_target'::regclass AND indisvalid AND indisready AND indislive")
                 .fetch_one(pool).await.expect("valid media edit index")

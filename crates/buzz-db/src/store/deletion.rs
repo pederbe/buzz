@@ -11546,6 +11546,8 @@ DROP FUNCTION protect_community_deletion_manifest_keys();
         let community = *request.community_id.as_uuid();
         let pending = PENDING_SCOPED_TABLES[0];
         for statement in [
+            "INSERT INTO users (community_id, pubkey) VALUES ($1, decode(repeat('51', 32), 'hex'))"
+                .to_owned(),
             format!("CREATE TABLE {pending} (community_id UUID NOT NULL)"),
             format!("INSERT INTO {pending} (community_id) VALUES ($1)"),
         ] {
@@ -11558,11 +11560,13 @@ DROP FUNCTION protect_community_deletion_manifest_keys();
         let token = fence_and_drain(&store, &request, &inventory).await;
 
         let mut blocker = db.pool.begin().await.expect("begin purge pause");
-        sqlx::query("SELECT 1 FROM users WHERE community_id = $1 FOR UPDATE")
+        let locked = sqlx::query("SELECT 1 FROM users WHERE community_id = $1 FOR UPDATE")
             .bind(community)
             .execute(&mut *blocker)
             .await
-            .expect("park the purge after the pending table");
+            .expect("park the purge after the pending table")
+            .rows_affected();
+        assert_eq!(locked, 1, "the purge parks on the target's user row");
         let purge_name = format!("dropped-summary-purge-{}", Uuid::new_v4().simple());
         let purge_store =
             Db::from_pool(crate::test_support::named_pool_on(scratch.url(), &purge_name).await)
